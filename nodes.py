@@ -52,8 +52,8 @@ try:
     from comfy_extras.nodes_minimax_h3 import _empty_av_latent, _resize
 except Exception as _e:  # pragma: no cover
     raise ImportError(
-        "[BSAI TaoMate] 需要带原生 MiniMax-H3 支持的 ComfyUI "
-        "(comfy_extras.nodes_minimax_h3 缺失，请先更新 ComfyUI)。"
+        "[BSAI TaoMate] Requires ComfyUI with native MiniMax-H3 support "
+        "(comfy_extras.nodes_minimax_h3 is missing; please update ComfyUI)."
     ) from _e
 
 # ---- BSAI 插件协同 SDK：加载即自动注册（失败不拖垮插件） ----
@@ -167,7 +167,7 @@ def make_taomate_euler(shift_video=SHIFT_V, shift_audio=SHIFT_A,
 
         if schedule_mode == "native" or (schedule_mode == "auto" and _native_av_schedule(model)):
             if verbose:
-                print(f"[BSAI TaoMate Euler] native ModelSamplingAV -> 单调度 Euler  "
+                print(f"[BSAI TaoMate Euler] native ModelSamplingAV -> single-schedule Euler  "
                       f"sigmas={[round(float(s), 4) for s in sigmas]}  x={tuple(x.shape)}",
                       flush=True)
             for i in trange(len(sigmas) - 1, disable=disable):
@@ -187,12 +187,12 @@ def make_taomate_euler(shift_video=SHIFT_V, shift_audio=SHIFT_A,
         shapes = _latent_shapes(model)
         if not shapes or len(shapes) < 2:
             raise RuntimeError(
-                "[BSAI TaoMate Euler] 需要 MiniMax-H3 视频+音频 latent "
-                "(EmptyMiniMaxH3LatentAV / MiniMaxH3ImageToVideo 输出)。")
+                "[BSAI TaoMate Euler] Requires MiniMax-H3 video+audio latent "
+                "(output of EmptyMiniMaxH3LatentAV / MiniMaxH3ImageToVideo).")
         v_numel = math.prod(shapes[0][1:])
         a_numel = x.shape[-1] - v_numel
         if verbose:
-            print(f"[BSAI TaoMate Euler] legacy 双调度(无 ModelSamplingAV)  "
+            print(f"[BSAI TaoMate Euler] legacy dual-schedule (no ModelSamplingAV)  "
                   f"v_numel={v_numel} a_numel={a_numel} shapes={shapes}", flush=True)
         for i in trange(len(sigmas) - 1, disable=disable):
             sv, sv_n = float(sigmas[i]), float(sigmas[i + 1])
@@ -280,15 +280,15 @@ class BSAITaoMateLoRALoader:
         return {"required": {
             "model": ("MODEL",),
             "lora_name": (combo, {
-                "tooltip": "TaoMate-H3 3 步蒸馏 LoRA（自动列出 loras 目录中的 TaoMate 文件）",
+                "tooltip": "TaoMate-H3 3-step distilled LoRA (auto-lists TaoMate files in loras dir)",
             }),
             "strength": ("FLOAT", {
                 "default": 1.0, "min": -2.0, "max": 4.0, "step": 0.01,
-                "tooltip": "LoRA 强度，TaoMate 官方默认 1.0",
+                "tooltip": "LoRA strength; TaoMate official default is 1.0",
             }),
             "strict_taomate_check": ("BOOLEAN", {
-                "default": True, "label_on": "校验", "label_off": "关闭",
-                "tooltip": "开启时仅接受文件名含 TaoMate 的 LoRA，防止误挂其它 LoRA",
+                "default": True, "label_on": "Check", "label_off": "Off",
+                "tooltip": "When on, only accepts LoRA files whose name contains TaoMate to prevent mismatched LoRA",
             }),
         }}
 
@@ -296,15 +296,15 @@ class BSAITaoMateLoRALoader:
     RETURN_NAMES = ("MODEL",)
     FUNCTION = "apply_lora"
     CATEGORY = "BSAI/TaoMate"
-    DESCRIPTION = ("加载 TaoMate-H3 3 步蒸馏 LoRA 并应用到 MiniMax-H3 FL2VA 模型。"
-                   "键名与原生 H3 模型完全匹配（含 token_refiner），走 ComfyUI 标准加载路径。")
+    DESCRIPTION = ("Loads the TaoMate-H3 3-step distilled LoRA and applies it to the MiniMax-H3 FL2VA model. "
+                   "Key names match the native H3 model exactly (including token_refiner); goes through ComfyUI's standard loading path.")
 
     def apply_lora(self, model, lora_name, strength=1.0, strict_taomate_check=True):
         base = os.path.splitext(os.path.basename(lora_name))[0]
         if strict_taomate_check and "taomate" not in base.lower():
             raise ValueError(
-                f"[BSAI TaoMate] {lora_name} 不是 TaoMate LoRA（文件名需含 TaoMate）；"
-                "如确需强制加载请关闭 strict_taomate_check")
+                f"[BSAI TaoMate] {lora_name} is not a TaoMate LoRA (filename must contain TaoMate); "
+                "use strict_taomate_check=False to force-load")
 
         path = folder_paths.get_full_path_or_raise("loras", lora_name)
         md = _read_safetensors_metadata(path)
@@ -327,8 +327,8 @@ class BSAITaoMateLoRALoader:
               f"base_model={(md or {}).get('base_model', '?')} "
               f"steps={(md or {}).get('optimizer_step', '?')}", flush=True)
         if missing:
-            print(f"[BSAI TaoMate LoRALoader] 警告：{len(missing)} 个键无法匹配底模"
-                  f"（前 8 个：{missing[:8]}）", flush=True)
+            print(f"[BSAI TaoMate LoRALoader] WARNING: {len(missing)} keys could not be matched to base model "
+                  f"(first 8: {missing[:8]})", flush=True)
 
         model, _ = comfy.sd.load_lora_for_models(model, None, lora, strength, 1.0)
         return (model,)
@@ -345,8 +345,8 @@ class BSAITaoMateTimesteps:
             "model": ("MODEL",),
             "ladder": ("STRING", {
                 "default": "999,750,500", "multiline": False,
-                "tooltip": "TaoMate 3 步显式训练阶梯 timestep（0-1000），逗号分隔，"
-                           "末尾自动补 0（最终去噪）。3 步默认 999,750,500",
+                "tooltip": "TaoMate 3-step explicit training ladder timesteps (0-1000), comma-separated; "
+                           "a trailing 0 is appended automatically (final denoise). Default 999,750,500 for 3 steps",
             }),
         }}
 
@@ -354,8 +354,8 @@ class BSAITaoMateTimesteps:
     RETURN_NAMES = ("SIGMAS",)
     FUNCTION = "get_sigmas"
     CATEGORY = "BSAI/TaoMate"
-    DESCRIPTION = ("把 TaoMate 显式训练阶梯 timestep 换算成 SamplerCustomAdvanced "
-                   "的 SIGMAS。默认 [999,750,500]，3 步流式生成。")
+    DESCRIPTION = ("Converts the TaoMate explicit training ladder timesteps into SIGMAS for "
+                   "SamplerCustomAdvanced. Default [999,750,500] for 3-step streaming generation.")
 
     def get_sigmas(self, model, ladder="999,750,500"):
         values = []
@@ -364,7 +364,7 @@ class BSAITaoMateTimesteps:
             if part:
                 values.append(float(part))
         if len(values) < 2:
-            raise ValueError(f"[BSAI TaoMate Timesteps] 阶梯至少需要 2 个 timestep: {ladder!r}")
+            raise ValueError(f"[BSAI TaoMate Timesteps] Ladder needs at least 2 timesteps: {ladder!r}")
         ms = model.get_model_object("model_sampling")
         sig = [float(ms.sigma(torch.tensor(t, dtype=torch.float32))) for t in values]
         sig.append(0.0)                                    # 最后一步 -> 干净 latent
@@ -384,26 +384,26 @@ class BSAITaoMateEulerSampler:
         return {"required": {
             "shift_video": ("FLOAT", {
                 "default": SHIFT_V, "min": 0.01, "max": 100.0, "step": 0.01,
-                "tooltip": "视频流 flow shift，H3 官方 12.0",
+                "tooltip": "Video stream flow shift; H3 official is 12.0",
             }),
             "shift_audio": ("FLOAT", {
                 "default": SHIFT_A, "min": 0.01, "max": 100.0, "step": 0.01,
-                "tooltip": "音频流 flow shift，H3 官方 3.0",
+                "tooltip": "Audio stream flow shift; H3 official is 3.0",
             }),
             "schedule_mode": (["auto", "native", "legacy_dual"], {
                 "default": "auto",
-                "tooltip": "auto: 新版 ComfyUI（ModelSamplingAV）单调度 Euler；"
-                           "旧版无 ModelSamplingAV 时自动退化为音视频双调度",
+                "tooltip": "auto: newer ComfyUI (ModelSamplingAV) uses single-schedule Euler; "
+                           "older ComfyUI without ModelSamplingAV falls back to audio-video dual-schedule",
             }),
-            "verbose": ("BOOLEAN", {"default": True, "label_on": "打印", "label_off": "静默"}),
+            "verbose": ("BOOLEAN", {"default": True, "label_on": "Print", "label_off": "Silent"}),
         }}
 
     RETURN_TYPES = ("SAMPLER",)
     RETURN_NAMES = ("SAMPLER",)
     FUNCTION = "get_sampler"
     CATEGORY = "BSAI/TaoMate"
-    DESCRIPTION = ("TaoMate 3 步 Euler 采样器（音视频双调度自适应），"
-                   "供 SamplerCustomAdvanced 使用。")
+    DESCRIPTION = ("TaoMate 3-step Euler sampler (audio-video dual-schedule adaptive), "
+                   "for use with SamplerCustomAdvanced.")
 
     def get_sampler(self, shift_video=SHIFT_V, shift_audio=SHIFT_A,
                     schedule_mode="auto", verbose=True):
@@ -425,7 +425,7 @@ class BSAITaoMateContinuationProbe:
             "audio_vae": ("VAE",),
             "tail_audio_seconds": ("FLOAT", {
                 "default": 1.5, "min": 0.2, "max": 6.0, "step": 0.1,
-                "tooltip": "提取尾音频长度（秒），作为下一块的音频锚",
+                "tooltip": "Length (seconds) of tail audio to extract as the next chunk's audio anchor",
             }),
         }}
 
@@ -433,15 +433,15 @@ class BSAITaoMateContinuationProbe:
     RETURN_NAMES = ("last_frame", "tail_audio", "frame_count")
     FUNCTION = "probe"
     CATEGORY = "BSAI/TaoMate"
-    DESCRIPTION = ("从已完成分块的 H3 AV latent 中提取末帧 + 尾音频，"
-                   "供下一块 MiniMaxH3ImageToVideo(first_frame) / "
-                   "MiniMaxH3AddGuide(audio) 续接。")
+    DESCRIPTION = ("Extracts the last frame + tail audio from a completed chunk's H3 AV latent, "
+                   "for the next chunk's MiniMaxH3ImageToVideo(first_frame) / "
+                   "MiniMaxH3AddGuide(audio) continuation.")
 
     def probe(self, latent, vae, audio_vae, tail_audio_seconds=1.5):
         samples = latent["samples"]
         if not samples.is_nested or len(samples.tensors) != 2:
-            raise ValueError("[BSAI TaoMate ContinuationProbe] 需要 MiniMax-H3 视频+音频 "
-                             "latent（EmptyMiniMaxH3LatentAV / MiniMaxH3ImageToVideo 输出）。")
+            raise ValueError("[BSAI TaoMate ContinuationProbe] Requires MiniMax-H3 video+audio "
+                             "latent (output of EmptyMiniMaxH3LatentAV / MiniMaxH3ImageToVideo).")
         video_part, audio_part = samples.unbind()[0], samples.unbind()[-1]
 
         frames = vae.decode(video_part).movedim(1, -1)          # [1,T,H,W,C]
@@ -473,40 +473,41 @@ class BSAITaoMateStreamChain:
             "sigmas": ("SIGMAS",),
             "prompts": ("STRING", {
                 "multiline": True,
-                "default": ("场景 1：……（每行一段提示词，一段=一个分块）\n"
-                             "场景 2：……\n场景 3：……"),
-                "tooltip": "每行一个分块提示词；每个分块生成一段音视频并自动以"
-                           "上一块末帧+尾音频续接，实现外观/声线连续的长视频",
+                "default": ("Scene 1: ... (one prompt per line; one line = one chunk)\n"
+                             "Scene 2: ...\nScene 3: ..."),
+                "tooltip": "One chunk prompt per line; each chunk generates an audio-video segment and "
+                           "auto-continues from the previous chunk's last frame + tail audio for appearance/voice continuity",
             }),
             "width": ("INT", {"default": 1344, "min": 32, "max": 8192, "step": 32}),
             "height": ("INT", {"default": 768, "min": 32, "max": 8192, "step": 32}),
             "length": ("INT", {
                 "default": 124, "min": 5, "max": 362, "step": 17,
-                "tooltip": "单块帧数（24fps，自动吸附 17k+5 网格；124≈5.2s，"
-                           "训练区间约 124-362）",
+                "tooltip": "Frames per chunk (24fps, auto-snaps to 17k+5 grid; 124~5.2s, "
+                           "training range ~124-362)",
             }),
             "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff}),
             "anchor_tail_audio": ("BOOLEAN", {
-                "default": True, "label_on": "锚定", "label_off": "不锚定",
-                "tooltip": "把上一块尾音频作为下一块 frame 0 的音频锚，保持声线/声音场景",
+                "default": True, "label_on": "Anchor", "label_off": "Off",
+                "tooltip": "Uses the previous chunk's tail audio as the next chunk's frame-0 audio anchor for voice/scene continuity",
             }),
             "tail_audio_seconds": ("FLOAT", {
                 "default": 1.5, "min": 0.2, "max": 6.0, "step": 0.1,
             }),
             "shift_video": ("FLOAT", {"default": SHIFT_V, "min": 0.01, "max": 100.0, "step": 0.01}),
             "shift_audio": ("FLOAT", {"default": SHIFT_A, "min": 0.01, "max": 100.0, "step": 0.01}),
-            "verbose": ("BOOLEAN", {"default": True, "label_on": "打印", "label_off": "静默"}),
+            "verbose": ("BOOLEAN", {"default": True, "label_on": "Print", "label_off": "Silent"}),
         }, "optional": {
-            "first_frame": ("IMAGE", {"tooltip": "第一块的起始锚图（可选）"}),
+            "first_frame": ("IMAGE", {"tooltip": "Starting anchor image for the first chunk (optional)"}),
         }}
 
     RETURN_TYPES = ("IMAGE", "AUDIO", "IMAGE", "AUDIO", "INT")
     RETURN_NAMES = ("video", "audio", "last_frame", "tail_audio", "chunks")
     FUNCTION = "stream"
     CATEGORY = "BSAI/TaoMate"
-    DESCRIPTION = ("TaoMate 一键流式长视频：按 prompts 逐块生成，每块 3 步采样，"
-                   "自动以上一块末帧+尾音频续接下一块，输出拼接后的完整音视频。"
-                   "cfg 固定 1.0（3 步蒸馏模型不做 CFG）。")
+    DESCRIPTION = ("TaoMate one-click streaming long video: generates chunk by chunk from prompts, "
+                   "3-step sampling per chunk, automatically continues each chunk from the previous "
+                   "chunk's last frame + tail audio, and outputs the concatenated full audio-video. "
+                   "cfg fixed at 1.0 (3-step distilled models do not use CFG).")
 
     def stream(self, model, clip, vae, audio_vae, sigmas, prompts,
                width=1344, height=768, length=124, seed=0,
@@ -515,7 +516,7 @@ class BSAITaoMateStreamChain:
                first_frame=None):
         lines = [p.strip() for p in prompts.splitlines() if p.strip()]
         if not lines:
-            raise ValueError("[BSAI TaoMate StreamChain] prompts 为空：每行一个分块提示词")
+            raise ValueError("[BSAI TaoMate StreamChain] prompts is empty: one chunk prompt per line")
 
         sampler = comfy.samplers.KSAMPLER(
             make_taomate_euler(shift_video, shift_audio, "auto", verbose))
@@ -573,14 +574,14 @@ class BSAITaoMateStreamChain:
             cur_tail_audio = {"waveform": audio[..., -L:], "sample_rate": sr}
 
             if verbose:
-                print(f"[BSAI TaoMate StreamChain] 块 {i + 1}/{len(lines)} "
+                print(f"[BSAI TaoMate StreamChain] chunk {i + 1}/{len(lines)} "
                       f"frames={frames.shape[1]} audio={audio.shape[-1] / sr:.2f}s @ {sr}Hz",
                       flush=True)
 
         video = torch.cat(all_frames, dim=0)                     # [T_total,H,W,C]
         waveform = torch.cat(all_audio, dim=-1).unsqueeze(0)     # [1,C,L_total]
         tail = {"waveform": cur_tail_audio["waveform"], "sample_rate": sr}
-        print(f"[BSAI TaoMate StreamChain] 完成 {len(lines)} 块 -> "
+        print(f"[BSAI TaoMate StreamChain] done {len(lines)} chunks -> "
               f"video_frames={video.shape[0]} audio={waveform.shape[-1] / sr:.2f}s",
               flush=True)
         return (video, {"waveform": waveform, "sample_rate": sr},
